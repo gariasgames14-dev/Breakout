@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Garias - Breakout</title>
+    <style>
+        body { background: #121212; color: white; font-family: sans-serif; text-align: center; margin: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+        canvas { background: #000; border: 3px solid #6a1b9a; border-radius: 10px; max-width: 95vw; max-height: 70vh; }
+        .info { margin-bottom: 10px; font-size: 20px; font-weight: bold; color: #4a90e2; }
+        .btn-reset { margin-top: 20px; background: #e74c3c; border: none; color: white; padding: 12px 30px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="info">Score: <span id="score">0</span> | Vidas: <span id="lives">3</span></div>
+    <canvas id="breakout" width="400" height="500"></canvas>
+    <button class="btn-reset" onclick="resetGame()">RECOMEÇAR</button>
+
+    <script>
+        const canvas = document.getElementById("breakout");
+        const ctx = canvas.getContext("2d");
+
+        // Configurações
+        let score = 0, lives = 3, gameActive = true;
+        const paddleWidth = 75, paddleHeight = 10;
+        let paddleX = (canvas.width - paddleWidth) / 2;
+        
+        let x = canvas.width / 2, y = canvas.height - 30;
+        let dx = 2, dy = -2;
+        const ballRadius = 8;
+
+        const rowCount = 5, colCount = 5, bWidth = 70, bHeight = 20, bPadding = 10, bOffsetTop = 30, bOffsetLeft = 5;
+        let bricks = [];
+
+        // Som
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSfx(f, d) {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.frequency.value = f; g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        function initBricks() {
+            for(let c=0; c<colCount; c++) {
+                bricks[c] = [];
+                for(let r=0; r<rowCount; r++) {
+                    bricks[c][r] = { x: 0, y: 0, status: 1 };
+                }
+            }
+        }
+
+        // Controles Mouse/Touch
+        document.addEventListener("mousemove", (e) => {
+            let relativeX = e.clientX - canvas.offsetLeft;
+            if(relativeX > 0 && relativeX < canvas.width) paddleX = relativeX - paddleWidth/2;
+        });
+
+        document.addEventListener("touchmove", (e) => {
+            let relativeX = e.touches[0].clientX - canvas.offsetLeft;
+            if(relativeX > 0 && relativeX < canvas.width) paddleX = relativeX - paddleWidth/2;
+            e.preventDefault();
+        }, {passive: false});
+
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(x, y, ballRadius, 0, Math.PI*2);
+            ctx.fillStyle = "#fff";
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        function drawPaddle() {
+            ctx.beginPath();
+            ctx.rect(paddleX, canvas.height - paddleHeight, paddleWidth, paddleHeight);
+            ctx.fillStyle = "#4a90e2";
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        function drawBricks() {
+            for(let c=0; c<colCount; c++) {
+                for(let r=0; r<rowCount; r++) {
+                    if(bricks[c][r].status === 1) {
+                        let bx = (c*(bWidth+bPadding)) + bOffsetLeft;
+                        let by = (r*(bHeight+bPadding)) + bOffsetTop;
+                        bricks[c][r].x = bx;
+                        bricks[c][r].y = by;
+                        ctx.beginPath();
+                        ctx.roundRect(bx, by, bWidth, bHeight, 5);
+                        ctx.fillStyle = `hsl(${r * 40}, 70%, 50%)`;
+                        ctx.fill();
+                        ctx.closePath();
+                    }
+                }
+            }
+        }
+
+        function collisionDetection() {
+            for(let c=0; c<colCount; c++) {
+                for(let r=0; r<rowCount; r++) {
+                    let b = bricks[c][r];
+                    if(b.status === 1) {
+                        if(x > b.x && x < b.x + bWidth && y > b.y && y < b.y + bHeight) {
+                            dy = -dy;
+                            b.status = 0;
+                            score++;
+                            playSfx(500, 0.1);
+                            document.getElementById("score").innerText = score;
+                            if(score === rowCount * colCount) {
+                                alert("VITÓRIA! PARABÉNS!");
+                                resetGame();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function draw() {
+            if(!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBricks();
+            drawBall();
+            drawPaddle();
+            collisionDetection();
+
+            if(x + dx > canvas.width - ballRadius || x + dx < ballRadius) dx = -dx;
+            if(y + dy < ballRadius) dy = -dy;
+            else if(y + dy > canvas.height - ballRadius) {
+                if(x > paddleX && x < paddleX + paddleWidth) {
+                    dy = -dy;
+                    playSfx(200, 0.1);
+                } else {
+                    lives--;
+                    document.getElementById("lives").innerText = lives;
+                    if(!lives) {
+                        alert("GAME OVER");
+                        resetGame();
+                    } else {
+                        x = canvas.width/2; y = canvas.height-30; dx = 2; dy = -2;
+                    }
+                }
+            }
+
+            x += dx; y += dy;
+            requestAnimationFrame(draw);
+        }
+
+        function resetGame() {
+            score = 0; lives = 3;
+            document.getElementById("score").innerText = score;
+            document.getElementById("lives").innerText = lives;
+            x = canvas.width/2; y = canvas.height-30; dx = 2; dy = -2;
+            initBricks();
+            gameActive = true;
+        }
+
+        initBricks();
+        draw();
+    </script>
+</body>
+</html>
